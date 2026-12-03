@@ -9,6 +9,7 @@
 這個工具就是用來解除這個限制，不用開 Overlay，也不用改遊戲解析度。
 
 ## 使用方式
+<img width="492" height="430" alt="image" src="https://github.com/user-attachments/assets/68bdd444-f7d3-4080-a498-d2b6d7d29153" />
 
 1. 點擊 Code → Download ZIP 並解壓縮。
 2. 從系統匣完全退出 Discord。
