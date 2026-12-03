@@ -1,55 +1,116 @@
 # Discord Fullscreen Notification Fix
 
-Restore native Discord desktop notification banners while playing fullscreen or borderless games on Windows.
+[繁體中文](README.zh-TW.md)
 
-[繁體中文](README.zh-TW.md) · [MIT license](LICENSE)
+Ever heard a Discord message notification while playing a game, but nothing showed up in the bottom-right corner? Switch back to the desktop, and everything works again.
 
-> **Unofficial / experimental:** This tool modifies a locally installed Discord JavaScript module. Discord's [Terms of Service](https://discord.com/terms) restrict unauthorized client modifications. Use at your own discretion; there is no guarantee of account safety or compatibility. The fix also overrides any other suppression represented by the same boolean, potentially including system do-not-disturb or presentation states. It is not game-specific.
+At first, I thought it was an issue with Windows 11, NVIDIA, or the game's fullscreen mode. After trying a bunch of different fixes, I found out that Discord itself was suppressing the notifications.
 
-## What it fixes
+This tool removes that restriction without enabling Discord Overlay or changing your game resolution.
 
-Discord plays a message sound, but no Windows notification banner appears when a game fills the screen. The desired result is a native notification (not an in-game overlay), without changing the game resolution or graphics settings.
+## Installation
 
-The original manual patch was reported working on Windows 11, Discord Stable **1.0.9271**, and Where Winds Meet (2560×1440), on 2026-12-03. The packaged installer and other versions have not been validated on Windows. The JavaScript wrapper has mock-based tests.
+1. Click Code → Download ZIP and extract the files.
+2. Completely exit Discord from the system tray.
+3. Run `install.cmd`.
+4. Restart Discord.
 
-## Install
+No administrator privileges or additional dependencies required.
 
-1. Download the repository ZIP (Code → Download ZIP), or clone the repository. Extract it to a normal folder.
-2. Read `Fix.ps1` and `patch.js` before running them. Fully quit Discord from the system tray.
-3. Run `install.cmd` (no administrator rights required). Alternatively, from PowerShell in the extracted directory:
+- `install.cmd` — Apply the patch
+- `uninstall.cmd` — Restore the original file
+- `status.cmd` — Check patch status
 
-   ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Fix.ps1 -Action Install
-   ```
+You may need to reinstall the patch after a Discord update.
 
-4. Restart Discord. Ask someone to send a DM while the game is in the foreground. Check that your existing notification settings allow it.
+<img width="825" height="606" alt="Discord notification in fullscreen game" src="https://github.com/user-attachments/assets/3b27e96d-fd5a-4c6e-b5c0-33f67e278a0d" />
 
-`ExecutionPolicy Bypass` applies only to the launched PowerShell process. The script does not change global execution policy. There are no downloads, runtime dependencies, or telemetry in the installer or wrapper.
+## What Causes the Issue?
 
-## Status / uninstall
+I started by testing native Windows notifications using BurntToast and found that they could still appear above the game without any issues.
 
-Run `status.cmd` to see the selected module and patch status. Fully quit Discord, then run `uninstall.cmd` to restore the original file from the local `.dfnf.bak` backup. Restart Discord. Keep that backup on your computer; do not publish it.
+Using `SHQueryUserNotificationState()`, I noticed that Windows returned `QUNS_BUSY (2)` whenever the game occupied the entire screen.
 
-The script selects the newest installed Stable app version with a `discord_utils/index.js` module. If necessary, select a specific version:
+After digging through Discord's native modules, I found the following function inside `discord_utils.node`:
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Fix.ps1 -Action Status -AppVersion 1.0.9271
+```js
+shouldDisplayNotifications()
 ```
 
-The installer also recognizes the previous experimental index.js patch and can migrate it using its `.notification-debug.bak` original. It does not modify or restore any earlier experimental notification logging in other files. If a Discord update replaces the module, rerun status and install only if the module is still compatible. Do not force a patch if the script refuses an unfamiliar layout. If restoration fails, reinstall Discord using its official installer.
+## How It Works
 
-## How it works
+```mermaid
+flowchart TD
+    A["Windows Shell API<br/>SHQueryUserNotificationState()"]
+    B["discord_utils.node<br/>shouldDisplayNotifications()"]
 
-The observed Windows `SHQueryUserNotificationState` result changed from 5 (accepting notifications) to 2 (busy) with the game in the foreground. A separate native toast test still displayed a banner. Instrumentation showed Discord's `sendNotification()` was not reached in the affected state, and the native `shouldDisplayNotifications()` result changed between `true` and `false`.
+    A --> B
 
-This wrapper preserves the native function call, receiver and arguments, and converts only a boolean `false` result to `true` (including asynchronous results). It does not hook Windows APIs, inject into games, modify native binaries, access messages or tokens, or add a background process. The exact internal native suppression criteria are not established. Other Discord-side notification controls are not directly modified, but broader suppression can be overridden.
+    subgraph BEFORE["Before Patch"]
+        C["Return false"]
+        D["sendNotification() not called"]
+        E["Notification suppressed"]
+        C --> D --> E
+    end
 
-## Development
+    subgraph AFTER["After Patch"]
+        F["discord_utils/index.js<br/>JavaScript Wrapper"]
+        G["false → true"]
+        H["sendNotification()"]
+        I["Electron Notification.show()"]
+        J["Windows Native Toast"]
+        F --> G --> H --> I --> J
+    end
 
-Node.js 18+ is needed only for the optional mock tests:
+    B --> C
+    B --> F
 
-```sh
-node --test tests/patch.test.cjs
+    style C fill:#450a0a,stroke:#ef4444,color:#fecaca
+    style E fill:#450a0a,stroke:#ef4444,color:#fecaca
+    style F fill:#312e81,stroke:#818cf8,color:#e0e7ff
+    style G fill:#052e16,stroke:#22c55e,color:#bbf7d0
+    style J fill:#052e16,stroke:#22c55e,color:#bbf7d0
 ```
 
-No original Discord source or binaries are distributed. The MIT license covers only this project's own code and documentation. Discord and Where Winds Meet are not affiliated with this project.
+Logging the function's return value confirmed the following behavior:
+
+```text
+Desktop          → true
+Fullscreen game  → false
+Back to desktop  → true
+```
+
+Discord never even called `sendNotification()` while the fullscreen game was in focus.
+
+The notification wasn't hidden behind the game. Discord simply never sent it.
+
+The fix is pretty straightforward: wrap `shouldDisplayNotifications()` in `discord_utils/index.js` and change its `false` return value to `true`, allowing Discord to continue through its original notification pipeline.
+
+No DLL patching, no game injection, and no extra background processes.
+
+## Tested Environment
+
+| Item | Environment |
+|---|---|
+| OS | Windows 11 |
+| Discord | Stable 1.0.9271 |
+| Game | Where Winds Meet |
+| Resolution | 2560 × 1440 |
+| Test Date | 2026-12-03 |
+
+The manual patch has been tested and confirmed working. The one-click installer and other Discord versions still need further testing.
+
+If you're experiencing the same issue in another game, feel free to try it and report your results.
+
+## Notes
+
+- The current patch overrides all `false` return values from `shouldDisplayNotifications()`, not just those caused by fullscreen games. This may also affect system Do Not Disturb or presentation mode.
+- The original file is backed up before patching and can be restored using `uninstall.cmd`.
+- Discord updates may overwrite the patch.
+- Modifying the Discord client may violate its [Terms of Service](https://discord.com/terms). Use at your own risk.
+
+## License
+
+MIT
+
+This project is not affiliated with Discord or Where Winds Meet and does not distribute any original Discord application files.
