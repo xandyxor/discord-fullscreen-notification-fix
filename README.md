@@ -11,9 +11,11 @@ This tool removes that restriction without enabling Discord Overlay or changing 
 ## Installation
 
 1. Click Code → Download ZIP and extract the files.
-2. Completely exit Discord from the system tray.
-3. Run `install.cmd`.
-4. Restart Discord.
+2. <img width="492" height="430" alt="image" src="https://github.com/user-attachments/assets/daaf0a66-7752-4d13-af1d-110fd6f1b7ba" />
+
+3. Completely exit Discord from the system tray.
+4. Run `install.cmd`.
+5. Restart Discord.
 
 No administrator privileges or additional dependencies required.
 
