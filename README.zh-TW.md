@@ -22,6 +22,7 @@
 - `status.cmd` — 查看修補狀態
 
 Discord 更新後可能需要重新執行一次。
+<img width="825" height="606" alt="image" src="https://github.com/user-attachments/assets/3b27e96d-fd5a-4c6e-b5c0-33f67e278a0d" />
 
 ## 問題原因
 
@@ -34,7 +35,42 @@ Discord 更新後可能需要重新執行一次。
 ```js
 shouldDisplayNotifications()
 ```
+## 運作原理
 
+```mermaid
+flowchart TD
+    A["Windows Shell API<br/>SHQueryUserNotificationState()"]
+    B["discord_utils.node<br/>shouldDisplayNotifications()"]
+
+    A --> B
+
+    subgraph BEFORE["修補前 Before Patch"]
+        C["Return false"]
+        D["sendNotification() 未執行"]
+        E["通知遭到抑制"]
+        C --> D --> E
+    end
+
+    subgraph AFTER["修補後 After Patch"]
+        F["discord_utils/index.js<br/>JavaScript Wrapper"]
+        G["false → true"]
+        H["sendNotification()"]
+        I["Electron Notification.show()"]
+        J["Windows 原生通知"]
+        F --> G --> H --> I --> J
+    end
+
+    B --> C
+    B --> F
+
+    style C fill:#450a0a,stroke:#ef4444,color:#fecaca
+    style E fill:#450a0a,stroke:#ef4444,color:#fecaca
+    style F fill:#312e81,stroke:#818cf8,color:#e0e7ff
+    style G fill:#052e16,stroke:#22c55e,color:#bbf7d0
+    style J fill:#052e16,stroke:#22c55e,color:#bbf7d0
+```
+
+    
 實際記錄函式的回傳值：
 
 ```text
